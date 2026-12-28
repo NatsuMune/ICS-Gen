@@ -9,6 +9,7 @@ function setupDom() {
     <section id="tutorial-hero"></section>
     <button id="help-btn"></button>
     <button id="dismiss-hero-btn"></button>
+    <button id="footer-settings-btn"></button>
     <button id="mode-text-btn"></button>
     <button id="mode-image-btn"></button>
     <div id="text-input-panel"></div>
@@ -18,6 +19,8 @@ function setupDom() {
     <button id="generate-btn"></button>
     <button id="download-btn"></button>
     <div id="loader" class="hidden"></div>
+    <div id="empty-state"></div>
+    <span id="event-count" class="hidden"></span>
     <div id="results-container" class="hidden"></div>
     <div id="download-container" class="hidden"></div>
     <div id="error-message" class="hidden"></div>
@@ -28,24 +31,9 @@ function setupDom() {
     <div id="image-name"></div>
     <button id="remove-image-btn"></button>
     <div id="api-key-modal" class="hidden"></div>
-    <input id="api-key-input" />
-    <button id="save-api-key-btn"></button>
-    <div id="api-key-error"></div>
     <button id="reset-btn"></button>
     <button id="settings-btn"></button>
     <div id="settings-modal" class="hidden"></div>
-    <button id="close-settings-btn"></button>
-    <select id="settings-provider-select"></select>
-    <div id="provider-config-fields"></div>
-    <div id="openrouter-config-fields"></div>
-    <input id="settings-provider-endpoint-input" />
-    <input id="settings-provider-api-key-input" />
-    <input id="settings-provider-model-input" />
-    <input id="settings-api-key-input" />
-    <input id="settings-model-input" />
-    <button id="save-settings-btn"></button>
-    <button id="cancel-settings-btn"></button>
-    <div id="settings-api-key-error"></div>
   `;
 
   return {
@@ -53,6 +41,7 @@ function setupDom() {
     hero: document.getElementById("tutorial-hero"),
     helpBtn: document.getElementById("help-btn"),
     dismissHeroBtn: document.getElementById("dismiss-hero-btn"),
+    footerSettingsBtn: document.getElementById("footer-settings-btn"),
     modeTextBtn: document.getElementById("mode-text-btn"),
     modeImageBtn: document.getElementById("mode-image-btn"),
     textInputPanel: document.getElementById("text-input-panel"),
@@ -62,6 +51,8 @@ function setupDom() {
     generateBtn: document.getElementById("generate-btn"),
     downloadBtn: document.getElementById("download-btn"),
     loader: document.getElementById("loader"),
+    emptyState: document.getElementById("empty-state"),
+    eventCount: document.getElementById("event-count"),
     resultsContainer: document.getElementById("results-container"),
     downloadContainer: document.getElementById("download-container"),
     errorMessage: document.getElementById("error-message"),
@@ -72,37 +63,19 @@ function setupDom() {
     imageName: document.getElementById("image-name"),
     removeImageBtn: document.getElementById("remove-image-btn"),
     apiKeyModal: document.getElementById("api-key-modal"),
-    apiKeyInput: document.getElementById("api-key-input"),
-    saveApiKeyBtn: document.getElementById("save-api-key-btn"),
-    apiKeyError: document.getElementById("api-key-error"),
     resetBtn: document.getElementById("reset-btn"),
     settingsBtn: document.getElementById("settings-btn"),
     settingsModal: document.getElementById("settings-modal"),
-    closeSettingsBtn: document.getElementById("close-settings-btn"),
-    settingsProviderSelect: document.getElementById("settings-provider-select"),
-    providerConfigFields: document.getElementById("provider-config-fields"),
-    openrouterConfigFields: document.getElementById("openrouter-config-fields"),
-    settingsProviderEndpointInput: document.getElementById(
-      "settings-provider-endpoint-input"
-    ),
-    settingsProviderApiKeyInput: document.getElementById(
-      "settings-provider-api-key-input"
-    ),
-    settingsProviderModelInput: document.getElementById(
-      "settings-provider-model-input"
-    ),
-    settingsApiKeyInput: document.getElementById("settings-api-key-input"),
-    settingsModelInput: document.getElementById("settings-model-input"),
-    saveSettingsBtn: document.getElementById("save-settings-btn"),
-    cancelSettingsBtn: document.getElementById("cancel-settings-btn"),
-    settingsApiKeyError: document.getElementById("settings-api-key-error"),
   };
 }
 
 describe("app controller", () => {
-  it("renders results when parse succeeds", async () => {
+  it("renders results and updates empty state when parse succeeds", async () => {
     const dom = setupDom();
-    const storage = createMemoryStorage({ openrouter_api_key: "sk-or-v1-test" });
+    const storage = createMemoryStorage({
+      provider_api_key: "sk-test",
+      provider_model: "gpt-5-mini",
+    });
     const settingsStore = createSettingsStore(storage);
 
     dom.textInput.value = "My trip";
@@ -127,6 +100,7 @@ describe("app controller", () => {
       providerFactory,
       imageInputController: {
         getImageBase64: () => null,
+        getImageMimeType: () => null,
         clearImage: () => {},
       },
       apiKeyModal: dom.apiKeyModal,
@@ -137,12 +111,17 @@ describe("app controller", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(dom.resultsContainer.classList.contains("hidden")).toBe(false);
-    expect(dom.resultsContainer.innerHTML).toContain("Trip");
+    expect(dom.emptyState.classList.contains("hidden")).toBe(true);
+    expect(dom.eventCount.textContent).toBe("1 event");
+    expect(dom.resultsContainer.textContent).toContain("Trip");
   });
 
   it("shows error when no input is provided", async () => {
     const dom = setupDom();
-    const storage = createMemoryStorage({ openrouter_api_key: "sk-or-v1-test" });
+    const storage = createMemoryStorage({
+      provider_api_key: "sk-test",
+      provider_model: "gpt-5-mini",
+    });
     const settingsStore = createSettingsStore(storage);
 
     createAppController({
@@ -151,6 +130,7 @@ describe("app controller", () => {
       providerFactory: () => ({ parseItinerary: async () => [] }),
       imageInputController: {
         getImageBase64: () => null,
+        getImageMimeType: () => null,
         clearImage: () => {},
       },
       apiKeyModal: dom.apiKeyModal,
@@ -161,5 +141,46 @@ describe("app controller", () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(dom.errorMessage.classList.contains("hidden")).toBe(false);
+  });
+
+  it("opens settings modal with auth error message on 401 failure", async () => {
+    const dom = setupDom();
+    const storage = createMemoryStorage({
+      provider_api_key: "sk-bad",
+      provider_model: "gpt-5-mini",
+    });
+    const settingsStore = createSettingsStore(storage);
+    dom.textInput.value = "Flight NH 109";
+
+    let capturedAuthMessage = "";
+    createAppController({
+      dom,
+      settingsStore,
+      providerFactory: () => ({
+        parseItinerary: async () => {
+          const error = new Error("Authentication failed. Verify your API key.");
+          error.code = "AUTH_ERROR";
+          throw error;
+        },
+      }),
+      imageInputController: {
+        getImageBase64: () => null,
+        getImageMimeType: () => null,
+        clearImage: () => {},
+      },
+      apiKeyModal: dom.apiKeyModal,
+      settingsModal: dom.settingsModal,
+      openSettingsModal: (message) => {
+        capturedAuthMessage = message;
+        dom.settingsModal.classList.remove("hidden");
+      },
+    });
+
+    dom.generateBtn.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(capturedAuthMessage).toContain("Authentication failed");
+    expect(dom.settingsModal.classList.contains("hidden")).toBe(false);
+    expect(dom.emptyState.classList.contains("hidden")).toBe(false);
   });
 });

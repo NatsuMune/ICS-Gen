@@ -1,174 +1,87 @@
+import {
+  bindPasswordToggle,
+  clearProviderValidation,
+  updateEndpointPreview,
+  validateProviderFields,
+} from "./providerConfigForm.js";
+
 export function setupApiKeyModal({
   apiKeyModal,
-  apiProviderSelect,
-  apiOpenrouterConfigFields,
-  apiProviderConfigFields,
-  apiProviderEndpointGroup,
   apiProviderEndpointInput,
+  apiProviderEndpointPreview,
+  apiProviderCorsNote,
   apiProviderApiKeyInput,
+  apiProviderKeyToggle,
   apiProviderModelInput,
-  apiKeyInput,
-  apiModelInput,
   saveApiKeyBtn,
   apiKeyError,
-  settingsApiKeyInput,
-  settingsModelInput,
-  settingsProviderSelect,
   settingsProviderEndpointInput,
   settingsProviderApiKeyInput,
   settingsProviderModelInput,
   settingsStore,
 }) {
-  const providerCopy = {
-    "openai-compatible": {
-      endpointLabel: "Provider Base URL (optional)",
-      endpointPlaceholder: "https://api.openai.com/v1",
-      apiKeyLabel: "Provider API Key",
-      apiKeyPlaceholder: "sk-...",
-      modelLabel: "Provider Model",
-      modelPlaceholder: "gpt-4o-mini",
-    },
-    anthropic: {
-      endpointLabel: "Anthropic Base URL (optional)",
-      endpointPlaceholder: "https://api.anthropic.com/v1",
-      apiKeyLabel: "Anthropic API Key",
-      apiKeyPlaceholder: "sk-ant-...",
-      modelLabel: "Anthropic Model",
-      modelPlaceholder: "claude-sonnet-4-5",
-    },
-  };
-
-  const setLabelText = (forAttribute, text) => {
-    const label = document.querySelector(`label[for="${forAttribute}"]`);
-    if (label) label.textContent = text;
-  };
-
-  const getEndpointValueForProvider = (provider) => {
-    if (provider === "anthropic") {
-      return settingsStore.getAnthropicBaseUrl?.() || "";
-    }
-    return settingsStore.getCustomBaseUrl();
-  };
-
-  const isCurrentProviderConfigured = () => {
-    const provider = settingsStore.getProvider();
-    if (provider === "openrouter") {
-      return Boolean(settingsStore.getApiKey());
-    }
-    return Boolean(settingsStore.getCustomApiKey() && settingsStore.getCustomModel());
-  };
-
-  const clearValidation = () => {
-    apiKeyError.classList.add("hidden");
-    apiKeyError.textContent = "";
-    apiKeyInput.classList.remove("field-error-state");
-    apiProviderApiKeyInput.classList.remove("field-error-state");
-    apiProviderModelInput.classList.remove("field-error-state");
-  };
-
-  const toggleProviderFields = () => {
-    const provider = apiProviderSelect.value;
-    clearValidation();
-    if (provider === "openai-compatible" || provider === "anthropic") {
-      const copy = providerCopy[provider];
-      apiProviderConfigFields.classList.remove("hidden");
-      apiOpenrouterConfigFields.classList.add("hidden");
-      apiProviderEndpointGroup?.classList.remove("hidden");
-      apiProviderEndpointInput.placeholder = copy.endpointPlaceholder;
-      apiProviderApiKeyInput.placeholder = copy.apiKeyPlaceholder;
-      apiProviderModelInput.placeholder = copy.modelPlaceholder;
-      setLabelText("api-provider-endpoint-input", copy.endpointLabel);
-      setLabelText("api-provider-api-key-input", copy.apiKeyLabel);
-      setLabelText("api-provider-model-input", copy.modelLabel);
-      apiProviderEndpointInput.value = getEndpointValueForProvider(provider);
-      return;
-    }
-
-    apiProviderConfigFields.classList.add("hidden");
-    apiOpenrouterConfigFields.classList.remove("hidden");
-  };
+  const syncPreview = () =>
+    updateEndpointPreview({
+      baseUrlInput: apiProviderEndpointInput,
+      previewEl: apiProviderEndpointPreview,
+      corsNoteEl: apiProviderCorsNote,
+      settingsStore,
+    });
 
   const hydrate = () => {
-    apiProviderSelect.value = settingsStore.getProvider();
-    apiKeyInput.value = settingsStore.getApiKey();
-    apiModelInput.value = settingsStore.getModel();
-    apiProviderEndpointInput.value = getEndpointValueForProvider(
-      apiProviderSelect.value
-    );
-    apiProviderApiKeyInput.value = settingsStore.getCustomApiKey();
-    apiProviderModelInput.value = settingsStore.getCustomModel();
-    toggleProviderFields();
+    apiProviderEndpointInput.value = settingsStore.getBaseUrl();
+    apiProviderApiKeyInput.value = settingsStore.getApiKey();
+    apiProviderModelInput.value = settingsStore.getModel();
+    clearProviderValidation({
+      endpointInput: apiProviderEndpointInput,
+      apiKeyInput: apiProviderApiKeyInput,
+      modelInput: apiProviderModelInput,
+      errorEl: apiKeyError,
+    });
+    syncPreview();
   };
 
   hydrate();
+  bindPasswordToggle(apiProviderKeyToggle, apiProviderApiKeyInput);
 
-  if (!isCurrentProviderConfigured()) {
+  if (!settingsStore.isConfigured()) {
     apiKeyModal.classList.remove("hidden");
   }
 
-  apiProviderSelect.addEventListener("change", toggleProviderFields);
+  apiProviderEndpointInput.addEventListener("input", syncPreview);
 
   saveApiKeyBtn.addEventListener("click", () => {
-    const provider = apiProviderSelect.value;
-    const key = apiKeyInput.value.trim();
-    const model = apiModelInput.value.trim();
-    const providerBaseUrl = apiProviderEndpointInput.value.trim();
-    const providerApiKey = apiProviderApiKeyInput.value.trim();
-    const providerModel = apiProviderModelInput.value.trim();
+    const baseUrl = apiProviderEndpointInput.value.trim();
+    const apiKey = apiProviderApiKeyInput.value.trim();
+    const model = apiProviderModelInput.value.trim();
 
-    clearValidation();
+    const valid = validateProviderFields({
+      baseUrl,
+      apiKey,
+      model,
+      endpointInput: apiProviderEndpointInput,
+      apiKeyInput: apiProviderApiKeyInput,
+      modelInput: apiProviderModelInput,
+      errorEl: apiKeyError,
+      settingsStore,
+    });
 
-    if (provider === "openrouter") {
-      if (!settingsStore.isApiKeyValid(key)) {
-        apiKeyError.textContent = "Please enter a valid OpenRouter API key.";
-        apiKeyError.classList.remove("hidden");
-        apiKeyInput.classList.add("field-error-state");
-        return;
-      }
+    if (!valid) return;
 
-      settingsStore.setProvider(provider);
-      settingsStore.setApiKey(key);
-      settingsStore.setModel(model || settingsStore.defaults.model);
-      settingsApiKeyInput.value = key;
-      settingsModelInput.value = settingsStore.getModel();
-      settingsProviderSelect.value = provider;
-      apiKeyModal.classList.add("hidden");
-      return;
+    settingsStore.setBaseUrl(baseUrl);
+    settingsStore.setApiKey(apiKey);
+    settingsStore.setModel(model);
+
+    if (settingsProviderEndpointInput) {
+      settingsProviderEndpointInput.value = baseUrl;
+    }
+    if (settingsProviderApiKeyInput) {
+      settingsProviderApiKeyInput.value = apiKey;
+    }
+    if (settingsProviderModelInput) {
+      settingsProviderModelInput.value = model;
     }
 
-    if (!providerApiKey || !providerModel) {
-      apiKeyError.textContent = "Please enter a provider API key and model.";
-      apiKeyError.classList.remove("hidden");
-      apiProviderApiKeyInput.classList.toggle(
-        "field-error-state",
-        !providerApiKey
-      );
-      apiProviderModelInput.classList.toggle(
-        "field-error-state",
-        !providerModel
-      );
-      return;
-    }
-
-    settingsStore.setProvider(provider);
-    if (provider === "anthropic") {
-      if (providerBaseUrl) {
-        settingsStore.setAnthropicBaseUrl?.(providerBaseUrl);
-      } else {
-        settingsStore.clearAnthropicBaseUrl?.();
-      }
-    } else if (providerBaseUrl) {
-      settingsStore.setCustomBaseUrl(providerBaseUrl);
-    } else {
-      settingsStore.clearCustomBaseUrl();
-    }
-    settingsStore.setCustomApiKey(providerApiKey);
-    settingsStore.setCustomModel(providerModel);
-
-    settingsProviderSelect.value = provider;
-    settingsProviderEndpointInput.value = providerBaseUrl;
-    settingsProviderApiKeyInput.value = providerApiKey;
-    settingsProviderModelInput.value = providerModel;
     apiKeyModal.classList.add("hidden");
   });
 }

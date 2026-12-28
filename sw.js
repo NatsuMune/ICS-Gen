@@ -1,30 +1,31 @@
-const CACHE_NAME = "itinerary-assistant-v21";
+const CACHE_NAME = "itinerary-assistant-v22";
 const urlsToCache = [
   "./",
   "./index.html",
-  "./styles/app.css?v=21",
+  "./manifest.json",
+  "./styles/app.css?v=22",
+  "./icons/icon-light.png",
+  "./icons/icon-dark.png",
   "./src/main.js",
   "./src/app/controller.js",
   "./src/app/itineraryService.js",
   "./src/domain/ics.js",
   "./src/domain/itineraryPrompt.js",
   "./src/infrastructure/settingsStore.js",
-  "./src/infrastructure/providers/openrouterProvider.js",
   "./src/infrastructure/providers/openaiCompatibleProvider.js",
-  "./src/infrastructure/providers/anthropicProvider.js",
-  "./src/infrastructure/providers/providerFactory.js",
   "./src/ui/apiKeyModal.js",
   "./src/ui/dom.js",
   "./src/ui/imageInput.js",
+  "./src/ui/providerConfigForm.js",
   "./src/ui/render.js",
   "./src/ui/settingsModal.js",
   "./src/utils/download.js",
+  "./src/utils/parseModelJson.js",
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => {
-      console.log("Opened cache");
       return cache.addAll(urlsToCache);
     })
   );

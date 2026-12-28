@@ -2,8 +2,9 @@ import { getDom } from "./ui/dom.js";
 import { createImageInputController } from "./ui/imageInput.js";
 import { setupApiKeyModal } from "./ui/apiKeyModal.js";
 import { setupSettingsModal } from "./ui/settingsModal.js";
+import { hideError, showError } from "./ui/render.js";
 import { createSettingsStore } from "./infrastructure/settingsStore.js";
-import { createProvider } from "./infrastructure/providers/providerFactory.js";
+import { createOpenAICompatibleProvider } from "./infrastructure/providers/openaiCompatibleProvider.js";
 import { createAppController } from "./app/controller.js";
 
 function registerServiceWorker() {
@@ -13,12 +14,12 @@ function registerServiceWorker() {
     navigator.serviceWorker.register(swUrl).then(
       (registration) => {
         console.log(
-          "ServiceWorker registration successful with scope: ",
+          "ServiceWorker registration successful with scope:",
           registration.scope
         );
       },
       (err) => {
-        console.log("ServiceWorker registration failed: ", err);
+        console.log("ServiceWorker registration failed:", err);
       }
     );
   });
@@ -36,53 +37,49 @@ document.addEventListener("DOMContentLoaded", () => {
     imagePreview: dom.imagePreview,
     imageName: dom.imageName,
     removeImageBtn: dom.removeImageBtn,
-    textInput: dom.textInput,
+    onError: (message) => {
+      if (message) {
+        showError(dom.errorMessage, message);
+      } else {
+        hideError(dom.errorMessage);
+      }
+    },
   });
 
   setupApiKeyModal({
     apiKeyModal: dom.apiKeyModal,
-    apiProviderSelect: dom.apiProviderSelect,
-    apiOpenrouterConfigFields: dom.apiOpenrouterConfigFields,
-    apiProviderConfigFields: dom.apiProviderConfigFields,
-    apiProviderEndpointGroup: dom.apiProviderEndpointGroup,
     apiProviderEndpointInput: dom.apiProviderEndpointInput,
+    apiProviderEndpointPreview: dom.apiProviderEndpointPreview,
+    apiProviderCorsNote: dom.apiProviderCorsNote,
     apiProviderApiKeyInput: dom.apiProviderApiKeyInput,
+    apiProviderKeyToggle: dom.apiProviderKeyToggle,
     apiProviderModelInput: dom.apiProviderModelInput,
-    apiKeyInput: dom.apiKeyInput,
-    apiModelInput: dom.apiModelInput,
     saveApiKeyBtn: dom.saveApiKeyBtn,
     apiKeyError: dom.apiKeyError,
-    settingsApiKeyInput: dom.settingsApiKeyInput,
-    settingsModelInput: dom.settingsModelInput,
-    settingsProviderSelect: dom.settingsProviderSelect,
     settingsProviderEndpointInput: dom.settingsProviderEndpointInput,
     settingsProviderApiKeyInput: dom.settingsProviderApiKeyInput,
     settingsProviderModelInput: dom.settingsProviderModelInput,
     settingsStore,
   });
 
-  setupSettingsModal({
+  const { openModal: openSettingsModal } = setupSettingsModal({
     settingsBtn: dom.settingsBtn,
     settingsModal: dom.settingsModal,
     closeSettingsBtn: dom.closeSettingsBtn,
-    settingsProviderSelect: dom.settingsProviderSelect,
-    providerConfigFields: dom.providerConfigFields,
-    providerEndpointGroup: dom.providerEndpointGroup,
-    openrouterConfigFields: dom.openrouterConfigFields,
     settingsProviderEndpointInput: dom.settingsProviderEndpointInput,
+    settingsProviderEndpointPreview: dom.settingsProviderEndpointPreview,
+    settingsProviderCorsNote: dom.settingsProviderCorsNote,
     settingsProviderApiKeyInput: dom.settingsProviderApiKeyInput,
+    settingsProviderKeyToggle: dom.settingsProviderKeyToggle,
     settingsProviderModelInput: dom.settingsProviderModelInput,
-    settingsApiKeyInput: dom.settingsApiKeyInput,
-    settingsModelInput: dom.settingsModelInput,
     saveSettingsBtn: dom.saveSettingsBtn,
     cancelSettingsBtn: dom.cancelSettingsBtn,
-    settingsApiKeyError: dom.settingsApiKeyError,
+    settingsError: dom.settingsError,
     settingsStore,
   });
 
   const providerFactory = () =>
-    createProvider({
-      name: settingsStore.getProvider(),
+    createOpenAICompatibleProvider({
       settingsStore,
     });
 
@@ -93,6 +90,7 @@ document.addEventListener("DOMContentLoaded", () => {
     imageInputController,
     apiKeyModal: dom.apiKeyModal,
     settingsModal: dom.settingsModal,
+    openSettingsModal,
   });
 
   registerServiceWorker();

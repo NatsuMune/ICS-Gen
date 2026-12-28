@@ -13,6 +13,8 @@ export function getDom() {
     generateBtn: document.getElementById("generate-btn"),
     downloadBtn: document.getElementById("download-btn"),
     loader: document.getElementById("loader"),
+    emptyState: document.getElementById("empty-state"),
+    eventCount: document.getElementById("event-count"),
     resultsContainer: document.getElementById("results-container"),
     downloadContainer: document.getElementById("download-container"),
     errorMessage: document.getElementById("error-message"),
@@ -22,49 +24,46 @@ export function getDom() {
     imagePreview: document.getElementById("image-preview"),
     imageName: document.getElementById("image-name"),
     removeImageBtn: document.getElementById("remove-image-btn"),
+    resetBtn: document.getElementById("reset-btn"),
+    settingsBtn: document.getElementById("settings-btn"),
+    footerSettingsBtn: document.getElementById("footer-settings-btn"),
     apiKeyModal: document.getElementById("api-key-modal"),
-    apiProviderSelect: document.getElementById("api-provider-select"),
-    apiOpenrouterConfigFields: document.getElementById(
-      "api-openrouter-config-fields"
-    ),
-    apiProviderConfigFields: document.getElementById(
-      "api-provider-config-fields"
-    ),
-    apiProviderEndpointGroup: document.getElementById(
-      "api-provider-endpoint-group"
-    ),
     apiProviderEndpointInput: document.getElementById(
       "api-provider-endpoint-input"
     ),
+    apiProviderEndpointPreview: document.getElementById(
+      "api-provider-endpoint-preview"
+    ),
+    apiProviderCorsNote: document.getElementById("api-provider-cors-note"),
     apiProviderApiKeyInput: document.getElementById(
       "api-provider-api-key-input"
     ),
+    apiProviderKeyToggle: document.getElementById("api-provider-key-toggle"),
     apiProviderModelInput: document.getElementById("api-provider-model-input"),
-    apiKeyInput: document.getElementById("api-key-input"),
-    apiModelInput: document.getElementById("api-model-input"),
     saveApiKeyBtn: document.getElementById("save-api-key-btn"),
     apiKeyError: document.getElementById("api-key-error"),
-    resetBtn: document.getElementById("reset-btn"),
-    settingsBtn: document.getElementById("settings-btn"),
     settingsModal: document.getElementById("settings-modal"),
     closeSettingsBtn: document.getElementById("close-settings-btn"),
-    settingsProviderSelect: document.getElementById("settings-provider-select"),
-    providerConfigFields: document.getElementById("provider-config-fields"),
-    providerEndpointGroup: document.getElementById("provider-endpoint-group"),
-    openrouterConfigFields: document.getElementById("openrouter-config-fields"),
     settingsProviderEndpointInput: document.getElementById(
       "settings-provider-endpoint-input"
+    ),
+    settingsProviderEndpointPreview: document.getElementById(
+      "settings-provider-endpoint-preview"
+    ),
+    settingsProviderCorsNote: document.getElementById(
+      "settings-provider-cors-note"
     ),
     settingsProviderApiKeyInput: document.getElementById(
       "settings-provider-api-key-input"
     ),
+    settingsProviderKeyToggle: document.getElementById(
+      "settings-provider-key-toggle"
+    ),
     settingsProviderModelInput: document.getElementById(
       "settings-provider-model-input"
     ),
-    settingsApiKeyInput: document.getElementById("settings-api-key-input"),
-    settingsModelInput: document.getElementById("settings-model-input"),
     saveSettingsBtn: document.getElementById("save-settings-btn"),
     cancelSettingsBtn: document.getElementById("cancel-settings-btn"),
-    settingsApiKeyError: document.getElementById("settings-api-key-error"),
+    settingsError: document.getElementById("settings-error"),
   };
 }

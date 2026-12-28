@@ -3,9 +3,9 @@
   "short_name": "ICS-Gen",
   "start_url": ".",
   "display": "standalone",
-  "background_color": "#fbf6ee",
-  "theme_color": "#fbf6ee",
-  "description": "Instantly convert your travel plans into calendar events.",
+  "background_color": "#f5f3ee",
+  "theme_color": "#f5f3ee",
+  "description": "Convert travel itineraries from text or screenshots into standard .ics calendar files.",
   "icons": [
     {
       "src": "icons/icon-light.png",

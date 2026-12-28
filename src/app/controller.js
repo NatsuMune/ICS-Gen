@@ -1,5 +1,11 @@
 import { createItineraryService } from "./itineraryService.js";
-import { renderResults, hideError, showError, resetResults, setLoading } from "../ui/render.js";
+import {
+  renderResults,
+  hideError,
+  showError,
+  resetResults,
+  setLoading,
+} from "../ui/render.js";
 import { generateICS } from "../domain/ics.js";
 import { downloadFile } from "../utils/download.js";
 
@@ -43,6 +49,7 @@ export function createAppController({
   imageInputController,
   apiKeyModal,
   settingsModal,
+  openSettingsModal,
 }) {
   let eventsData = [];
   let inputMode = INPUT_MODE_TEXT;
@@ -55,12 +62,15 @@ export function createAppController({
     dom.imageInputPanel.classList.toggle("hidden", isText);
     dom.modeTextBtn.classList.toggle("is-active", isText);
     dom.modeImageBtn.classList.toggle("is-active", !isText);
+    dom.modeTextBtn.setAttribute("aria-selected", String(isText));
+    dom.modeImageBtn.setAttribute("aria-selected", String(!isText));
   };
 
   const showTutorial = () => {
     dom.hero.classList.remove("hidden");
     dom.appShell.classList.remove("tutorial-dismissed");
     dom.hero.classList.add("fade-in");
+    window.localStorage.removeItem(TUTORIAL_DISMISSED_KEY);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -77,6 +87,8 @@ export function createAppController({
       resultsContainer: dom.resultsContainer,
       downloadContainer: dom.downloadContainer,
       loader: dom.loader,
+      emptyState: dom.emptyState,
+      eventCount: dom.eventCount,
     });
     hideError(dom.errorMessage);
     eventsData = [];
@@ -114,7 +126,7 @@ export function createAppController({
     const decodePercent = (text) => {
       try {
         return decodeURIComponent(text);
-      } catch (error) {
+      } catch {
         return text;
       }
     };
@@ -206,6 +218,13 @@ export function createAppController({
 
   dom.helpBtn.addEventListener("click", showTutorial);
   dom.dismissHeroBtn.addEventListener("click", dismissTutorial);
+  dom.footerSettingsBtn?.addEventListener("click", () => {
+    if (typeof openSettingsModal === "function") {
+      openSettingsModal();
+    } else {
+      settingsModal.classList.remove("hidden");
+    }
+  });
 
   dom.modeTextBtn.addEventListener("click", () => setInputMode(INPUT_MODE_TEXT));
   dom.modeImageBtn.addEventListener("click", () => setInputMode(INPUT_MODE_IMAGE));
@@ -214,49 +233,32 @@ export function createAppController({
   dom.resetBtn.addEventListener("click", resetForm);
 
   const parseItinerary = async () => {
-    const safeLocationHref = `${window.location.origin}${window.location.pathname}`;
-    const providerName = settingsStore.getProvider();
-    if (providerName === "openrouter") {
-      const apiKey = settingsStore.getApiKey();
-      if (!apiKey) {
-        showError(dom.errorMessage, "Please set your OpenRouter API key first.");
+    if (!settingsStore.isConfigured()) {
+      showError(
+        dom.errorMessage,
+        "Configure your OpenAI-compatible endpoint, API key, and model first."
+      );
+      if (apiKeyModal) {
         apiKeyModal.classList.remove("hidden");
-        return;
-      }
-    } else if (providerName === "anthropic") {
-      const providerKey = settingsStore.getCustomApiKey();
-      const providerModel = settingsStore.getCustomModel();
-      if (!providerKey || !providerModel) {
-        showError(
-          dom.errorMessage,
-          "Please configure your Anthropic settings first."
-        );
+      } else if (typeof openSettingsModal === "function") {
+        openSettingsModal();
+      } else {
         settingsModal.classList.remove("hidden");
-        return;
       }
-    } else {
-      const providerKey = settingsStore.getCustomApiKey();
-      const providerModel = settingsStore.getCustomModel();
-      if (!providerKey || !providerModel) {
-        showError(
-          dom.errorMessage,
-          "Please configure your provider settings first."
-        );
-        settingsModal.classList.remove("hidden");
-        return;
-      }
+      return;
     }
 
     const text = dom.textInput.value.trim();
     const imageBase64 = imageInputController.getImageBase64();
+    const imageMimeType = imageInputController.getImageMimeType?.() || null;
 
     if (inputMode === INPUT_MODE_TEXT && !text) {
-      showError(dom.errorMessage, "Please paste your itinerary text.");
+      showError(dom.errorMessage, "Paste your itinerary text before parsing.");
       return;
     }
 
     if (inputMode === INPUT_MODE_IMAGE && !imageBase64) {
-      showError(dom.errorMessage, "Please upload an itinerary image.");
+      showError(dom.errorMessage, "Upload an itinerary image before parsing.");
       return;
     }
 
@@ -265,9 +267,19 @@ export function createAppController({
       resultsContainer: dom.resultsContainer,
       downloadContainer: dom.downloadContainer,
       loader: dom.loader,
+      emptyState: dom.emptyState,
+      eventCount: dom.eventCount,
     });
-    setLoading({ loader: dom.loader, generateBtn: dom.generateBtn }, true);
+    setLoading(
+      {
+        loader: dom.loader,
+        generateBtn: dom.generateBtn,
+        emptyState: dom.emptyState,
+      },
+      true
+    );
 
+    let hadResults = false;
     try {
       const itineraryService = createItineraryService({
         provider: providerFactory(),
@@ -275,39 +287,53 @@ export function createAppController({
       eventsData = await itineraryService.parseItinerary({
         text: inputMode === INPUT_MODE_TEXT ? text : "",
         imageBase64: inputMode === INPUT_MODE_IMAGE ? imageBase64 : null,
-        locationHref: safeLocationHref,
+        imageMimeType: inputMode === INPUT_MODE_IMAGE ? imageMimeType : null,
       });
 
-      const rendered = renderResults(
+      hadResults = renderResults(
         {
           resultsContainer: dom.resultsContainer,
           downloadContainer: dom.downloadContainer,
+          emptyState: dom.emptyState,
+          eventCount: dom.eventCount,
         },
         eventsData
       );
 
-      if (!rendered) {
-        showError(dom.errorMessage, "Could not find any events in the provided input.");
+      if (!hadResults) {
+        showError(
+          dom.errorMessage,
+          "No calendar events were found in the provided input."
+        );
       }
     } catch (error) {
       console.error("API call failed:", error);
-      if (error.message.includes("Authentication failed")) {
-        showError(dom.errorMessage, error.message);
-        if (providerName === "openrouter") {
-          apiKeyModal.classList.remove("hidden");
+      const message =
+        error?.message || "Failed to parse itinerary. Please try again.";
+      showError(dom.errorMessage, message);
+
+      if (
+        error?.code === "AUTH_ERROR" ||
+        message.includes("Authentication failed")
+      ) {
+        if (typeof openSettingsModal === "function") {
+          openSettingsModal(message);
         } else {
           settingsModal.classList.remove("hidden");
         }
-      } else if (error.message.includes("Model returned")) {
-        showError(dom.errorMessage, error.message);
-      } else {
-        showError(
-          dom.errorMessage,
-          "Failed to parse itinerary. Please check the input or try again."
-        );
       }
     } finally {
-      setLoading({ loader: dom.loader, generateBtn: dom.generateBtn }, false);
+      setLoading(
+        {
+          loader: dom.loader,
+          generateBtn: dom.generateBtn,
+          emptyState: hadResults ? null : dom.emptyState,
+        },
+        false
+      );
+      if (!hadResults) {
+        dom.emptyState?.classList.remove("hidden");
+      }
     }
   };
 
@@ -330,7 +356,7 @@ export function createAppController({
     if (!eventsData || eventsData.length === 0) return;
     const icsContent = generateICS(eventsData);
     const fileName = buildIcsFileName(eventsData);
-    downloadFile(icsContent, fileName, "text/calendar");
+    downloadFile(icsContent, fileName, "text/calendar;charset=utf-8");
   });
 
   return {

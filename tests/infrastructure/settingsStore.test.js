@@ -1,39 +1,83 @@
 import { describe, it, expect } from "vitest";
-import { createSettingsStore } from "../../src/infrastructure/settingsStore.js";
+import {
+  createSettingsStore,
+  isLocalBaseUrl,
+  isValidBaseUrl,
+} from "../../src/infrastructure/settingsStore.js";
 import { createMemoryStorage } from "../helpers/storage.js";
 
 describe("settingsStore", () => {
-  it("returns defaults when storage is empty", () => {
-    const storage = createMemoryStorage();
-    const store = createSettingsStore(storage);
-
-    expect(store.getApiKey()).toBe("");
-    expect(store.getModel()).toBe(store.defaults.model);
-    expect(store.getProvider()).toBe(store.defaults.provider);
-  });
-
-  it("reads and writes provider-specific settings", () => {
-    const storage = createMemoryStorage();
-    const store = createSettingsStore(storage);
-
-    store.setProvider("openai-compatible");
-    store.setCustomBaseUrl("https://api.example.com/v1");
-    store.setAnthropicBaseUrl("https://api.anthropic.example/v1");
-    store.setCustomApiKey("sk-test");
-    store.setCustomModel("test-model");
+  it("returns openai-compatible defaults when storage is empty", () => {
+    const store = createSettingsStore(createMemoryStorage());
 
     expect(store.getProvider()).toBe("openai-compatible");
-    expect(store.getCustomBaseUrl()).toBe("https://api.example.com/v1");
-    expect(store.getAnthropicBaseUrl()).toBe("https://api.anthropic.example/v1");
-    expect(store.getCustomApiKey()).toBe("sk-test");
-    expect(store.getCustomModel()).toBe("test-model");
+    expect(store.getBaseUrl()).toBe("");
+    expect(store.getApiKey()).toBe("");
+    expect(store.getModel()).toBe("");
+    expect(store.isConfigured()).toBe(false);
   });
 
-  it("validates OpenRouter API keys", () => {
-    const storage = createMemoryStorage();
+  it("reads, writes, and clears OpenAI-compatible settings", () => {
+    const store = createSettingsStore(createMemoryStorage());
+
+    store.setBaseUrl(" https://api.example.com/v1 ");
+    store.setApiKey(" sk-test ");
+    store.setModel(" gpt-5-mini ");
+
+    expect(store.getBaseUrl()).toBe("https://api.example.com/v1");
+    expect(store.getApiKey()).toBe("sk-test");
+    expect(store.getModel()).toBe("gpt-5-mini");
+    expect(store.isConfigured()).toBe(true);
+
+    store.clearBaseUrl();
+    store.clearApiKey();
+    store.clearModel();
+
+    expect(store.getBaseUrl()).toBe("");
+    expect(store.isConfigured()).toBe(false);
+  });
+
+  it("allows omitting API key only for local endpoints", () => {
+    const store = createSettingsStore(createMemoryStorage());
+    store.setBaseUrl("http://localhost:11434/v1");
+    store.setModel("qwen2.5vl");
+
+    expect(isLocalBaseUrl("http://localhost:11434/v1")).toBe(true);
+    expect(isLocalBaseUrl("https://api.openai.com/v1")).toBe(false);
+    expect(isValidBaseUrl("https://api.example.com/v1")).toBe(true);
+    expect(isValidBaseUrl("ftp://invalid.example")).toBe(false);
+    expect(store.isConfigured()).toBe(true);
+  });
+
+  it("migrates legacy OpenRouter settings to OpenAI-compatible", () => {
+    const storage = createMemoryStorage({
+      ai_provider: "openrouter",
+      openrouter_api_key: "sk-or-v1-legacy",
+      openrouter_model: "google/gemini-2.5-flash",
+    });
+
     const store = createSettingsStore(storage);
 
-    expect(store.isApiKeyValid("sk-or-v1-abc")).toBe(true);
-    expect(store.isApiKeyValid("sk-abc")).toBe(false);
+    expect(store.getProvider()).toBe("openai-compatible");
+    expect(store.getBaseUrl()).toBe("https://openrouter.ai/api/v1");
+    expect(store.getApiKey()).toBe("sk-or-v1-legacy");
+    expect(store.getModel()).toBe("google/gemini-2.5-flash");
+    expect(store.isConfigured()).toBe(true);
+  });
+
+  it("migrates legacy Anthropic settings to OpenAI-compatible base URL", () => {
+    const storage = createMemoryStorage({
+      ai_provider: "anthropic",
+      anthropic_endpoint: "https://anthropic.proxy.example/v1",
+      provider_api_key: "sk-ant-legacy",
+      provider_model: "claude-sonnet-4-5",
+    });
+
+    const store = createSettingsStore(storage);
+
+    expect(store.getProvider()).toBe("openai-compatible");
+    expect(store.getBaseUrl()).toBe("https://anthropic.proxy.example/v1");
+    expect(store.getApiKey()).toBe("sk-ant-legacy");
+    expect(store.getModel()).toBe("claude-sonnet-4-5");
   });
 });

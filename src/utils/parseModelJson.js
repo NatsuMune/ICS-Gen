@@ -7,7 +7,9 @@ export function parseModelJson(content) {
     throw new Error("Model response is not a JSON string.");
   }
 
-  let text = content.trim();
+  let text = content
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .trim();
 
   if (text.startsWith("```")) {
     text = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
@@ -15,7 +17,7 @@ export function parseModelJson(content) {
 
   const tryParse = (value) => {
     const parsed = JSON.parse(value);
-    if (!parsed || typeof parsed !== "object") {
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       throw new Error("Model JSON is not an object.");
     }
     return parsed;

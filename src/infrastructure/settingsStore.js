@@ -1,76 +1,162 @@
-const API_KEY_STORAGE_KEY = "openrouter_api_key";
-const MODEL_STORAGE_KEY = "openrouter_model";
+const BASE_URL_STORAGE_KEY = "provider_endpoint";
+const API_KEY_STORAGE_KEY = "provider_api_key";
+const MODEL_STORAGE_KEY = "provider_model";
 const PROVIDER_STORAGE_KEY = "ai_provider";
-const CUSTOM_API_KEY_STORAGE_KEY = "provider_api_key";
-const CUSTOM_MODEL_STORAGE_KEY = "provider_model";
-const CUSTOM_BASE_URL_STORAGE_KEY = "provider_endpoint";
-const ANTHROPIC_BASE_URL_STORAGE_KEY = "anthropic_endpoint";
-const DEFAULT_MODEL = "nvidia/nemotron-nano-12b-v2-vl:free";
-const DEFAULT_PROVIDER = "openrouter";
+
+// Legacy keys kept solely for one-time migration from earlier versions.
+const LEGACY_OPENROUTER_API_KEY = "openrouter_api_key";
+const LEGACY_OPENROUTER_MODEL = "openrouter_model";
+const LEGACY_ANTHROPIC_BASE_URL = "anthropic_endpoint";
+
+const PROVIDER_NAME = "openai-compatible";
+const DEFAULT_BASE_URL = "https://api.openai.com/v1";
+const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+const ANTHROPIC_BASE_URL = "https://api.anthropic.com/v1";
+const MODEL_PLACEHOLDER = "gpt-5-mini";
+
+export function isValidBaseUrl(baseUrl) {
+  const trimmed = (baseUrl || "").trim();
+  if (!trimmed) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+export function isLocalBaseUrl(baseUrl) {
+  const trimmed = (baseUrl || "").trim();
+  if (!trimmed) return false;
+  try {
+    const { hostname } = new URL(trimmed);
+    return (
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "[::1]" ||
+      hostname === "::1" ||
+      hostname.endsWith(".local")
+    );
+  } catch {
+    return false;
+  }
+}
+
+function migrateLegacySettings(storage) {
+  const legacyProvider = storage.getItem(PROVIDER_STORAGE_KEY);
+  const existingBaseUrl = (storage.getItem(BASE_URL_STORAGE_KEY) || "").trim();
+  const existingApiKey = (storage.getItem(API_KEY_STORAGE_KEY) || "").trim();
+  const existingModel = (storage.getItem(MODEL_STORAGE_KEY) || "").trim();
+
+  if (legacyProvider === "anthropic") {
+    if (!existingBaseUrl) {
+      const legacyAnthropicUrl = (
+        storage.getItem(LEGACY_ANTHROPIC_BASE_URL) || ""
+      ).trim();
+      storage.setItem(
+        BASE_URL_STORAGE_KEY,
+        legacyAnthropicUrl || ANTHROPIC_BASE_URL
+      );
+    }
+    storage.removeItem(LEGACY_ANTHROPIC_BASE_URL);
+    storage.setItem(PROVIDER_STORAGE_KEY, PROVIDER_NAME);
+    return;
+  }
+
+  const legacyOpenRouterKey = (
+    storage.getItem(LEGACY_OPENROUTER_API_KEY) || ""
+  ).trim();
+  const legacyOpenRouterModel = (
+    storage.getItem(LEGACY_OPENROUTER_MODEL) || ""
+  ).trim();
+
+  if (
+    legacyOpenRouterKey &&
+    !existingApiKey &&
+    (!legacyProvider || legacyProvider === "openrouter")
+  ) {
+    storage.setItem(API_KEY_STORAGE_KEY, legacyOpenRouterKey);
+    if (!existingBaseUrl) {
+      storage.setItem(BASE_URL_STORAGE_KEY, OPENROUTER_BASE_URL);
+    }
+    if (!existingModel && legacyOpenRouterModel) {
+      storage.setItem(MODEL_STORAGE_KEY, legacyOpenRouterModel);
+    }
+    storage.removeItem(LEGACY_OPENROUTER_API_KEY);
+    storage.removeItem(LEGACY_OPENROUTER_MODEL);
+    storage.setItem(PROVIDER_STORAGE_KEY, PROVIDER_NAME);
+    return;
+  }
+
+  if (legacyProvider && legacyProvider !== PROVIDER_NAME) {
+    storage.setItem(PROVIDER_STORAGE_KEY, PROVIDER_NAME);
+  }
+}
 
 export function createSettingsStore(storage = window.localStorage) {
-  const getApiKey = () => storage.getItem(API_KEY_STORAGE_KEY) || "";
-  const setApiKey = (key) => storage.setItem(API_KEY_STORAGE_KEY, key);
+  migrateLegacySettings(storage);
+
+  const getProvider = () => PROVIDER_NAME;
+
+  const getBaseUrl = () => (storage.getItem(BASE_URL_STORAGE_KEY) || "").trim();
+  const setBaseUrl = (baseUrl) => {
+    const trimmed = (baseUrl || "").trim();
+    if (trimmed) {
+      storage.setItem(BASE_URL_STORAGE_KEY, trimmed);
+    } else {
+      storage.removeItem(BASE_URL_STORAGE_KEY);
+    }
+  };
+  const clearBaseUrl = () => storage.removeItem(BASE_URL_STORAGE_KEY);
+
+  const getApiKey = () => (storage.getItem(API_KEY_STORAGE_KEY) || "").trim();
+  const setApiKey = (key) => {
+    const trimmed = (key || "").trim();
+    if (trimmed) {
+      storage.setItem(API_KEY_STORAGE_KEY, trimmed);
+    } else {
+      storage.removeItem(API_KEY_STORAGE_KEY);
+    }
+  };
   const clearApiKey = () => storage.removeItem(API_KEY_STORAGE_KEY);
-  const isApiKeyValid = (key) => key.startsWith("sk-or-v1-");
 
-  const getModel = () => storage.getItem(MODEL_STORAGE_KEY) || DEFAULT_MODEL;
-  const setModel = (model) => storage.setItem(MODEL_STORAGE_KEY, model);
+  const getModel = () => (storage.getItem(MODEL_STORAGE_KEY) || "").trim();
+  const setModel = (model) => {
+    const trimmed = (model || "").trim();
+    if (trimmed) {
+      storage.setItem(MODEL_STORAGE_KEY, trimmed);
+    } else {
+      storage.removeItem(MODEL_STORAGE_KEY);
+    }
+  };
+  const clearModel = () => storage.removeItem(MODEL_STORAGE_KEY);
 
-  const getProvider = () => storage.getItem(PROVIDER_STORAGE_KEY) || DEFAULT_PROVIDER;
-  const setProvider = (providerName) =>
-    storage.setItem(PROVIDER_STORAGE_KEY, providerName);
-
-  const getCustomApiKey = () => storage.getItem(CUSTOM_API_KEY_STORAGE_KEY) || "";
-  const setCustomApiKey = (key) => storage.setItem(CUSTOM_API_KEY_STORAGE_KEY, key);
-  const clearCustomApiKey = () => storage.removeItem(CUSTOM_API_KEY_STORAGE_KEY);
-
-  const getCustomModel = () => storage.getItem(CUSTOM_MODEL_STORAGE_KEY) || "";
-  const setCustomModel = (model) =>
-    storage.setItem(CUSTOM_MODEL_STORAGE_KEY, model);
-  const clearCustomModel = () => storage.removeItem(CUSTOM_MODEL_STORAGE_KEY);
-
-  const getCustomBaseUrl = () =>
-    storage.getItem(CUSTOM_BASE_URL_STORAGE_KEY) || "";
-  const setCustomBaseUrl = (baseUrl) =>
-    storage.setItem(CUSTOM_BASE_URL_STORAGE_KEY, baseUrl);
-  const clearCustomBaseUrl = () =>
-    storage.removeItem(CUSTOM_BASE_URL_STORAGE_KEY);
-
-  const getAnthropicBaseUrl = () =>
-    storage.getItem(ANTHROPIC_BASE_URL_STORAGE_KEY) || "";
-  const setAnthropicBaseUrl = (baseUrl) =>
-    storage.setItem(ANTHROPIC_BASE_URL_STORAGE_KEY, baseUrl);
-  const clearAnthropicBaseUrl = () =>
-    storage.removeItem(ANTHROPIC_BASE_URL_STORAGE_KEY);
+  const isConfigured = () => {
+    const baseUrl = getBaseUrl();
+    const apiKey = getApiKey();
+    const model = getModel();
+    if (!model || !isValidBaseUrl(baseUrl)) return false;
+    return Boolean(apiKey) || isLocalBaseUrl(baseUrl);
+  };
 
   return {
+    getProvider,
+    getBaseUrl,
+    setBaseUrl,
+    clearBaseUrl,
     getApiKey,
     setApiKey,
     clearApiKey,
-    isApiKeyValid,
     getModel,
     setModel,
-    getProvider,
-    setProvider,
-    getCustomApiKey,
-    setCustomApiKey,
-    clearCustomApiKey,
-    getCustomModel,
-    setCustomModel,
-    clearCustomModel,
-    getCustomBaseUrl,
-    setCustomBaseUrl,
-    clearCustomBaseUrl,
-    getAnthropicBaseUrl,
-    setAnthropicBaseUrl,
-    clearAnthropicBaseUrl,
-    getCustomEndpoint: getCustomBaseUrl,
-    setCustomEndpoint: setCustomBaseUrl,
-    clearCustomEndpoint: clearCustomBaseUrl,
+    clearModel,
+    isValidBaseUrl,
+    isLocalBaseUrl,
+    isConfigured,
     defaults: {
-      model: DEFAULT_MODEL,
-      provider: DEFAULT_PROVIDER,
+      provider: PROVIDER_NAME,
+      baseUrl: DEFAULT_BASE_URL,
+      modelPlaceholder: MODEL_PLACEHOLDER,
     },
   };
 }
